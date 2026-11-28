@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 import datetime
 import json
 import os
@@ -30,7 +31,6 @@ MAX_ACTIONS = 5
 MAX_FILE_BYTES = 100_000
 MAX_STEPS = 6
 READ_LIMIT = 20_000
-
 
 def load_api_key():
     key = os.environ.get("GROQ_API_KEY")
@@ -74,6 +74,7 @@ EMOTION_COLORS = [
     (("gasp", "widen", "surpris"), rgb("#A020F0")),
 ]
 ANSI_RE = re.compile(r"\033\[[0-9;]*m")
+EMOJI_RE = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u20E3\u200D]")
 
 
 def strip_ansi(text):
@@ -91,6 +92,8 @@ def emotion_color(action_text):
 def format_reply(text):
     text = re.sub(r"(?:\\033|\\u001b|\x1b)\[[0-9;]*m", "", text)
     text = re.sub(r"```[\s\S]*?```", "", text).strip()
+    text = re.sub(r"(\d)\uFE0F?\u20E3", r"\1) ", text)
+    text = EMOJI_RE.sub("", text)
     text = re.sub(r"\*\*(.+?)\*\*", lambda m: f"{BOLD}{m.group(1)}{RESET}{IVORY}", text)
     text = re.sub(
         r"(?<!\*)\*([^*\n]+?)\*(?!\*)",
@@ -100,7 +103,26 @@ def format_reply(text):
     return f"{IVORY}{text}{RESET}"
 
 
-def type_out(text, delay=0.002):
+def wrap_ansi(text, width, indent=10):
+    pad = " " * indent
+    lines_out = []
+    for para in text.split("\n"):
+        line, col = "", indent
+        for word in para.split():
+            n = len(strip_ansi(word))
+            if line and col + 1 + n > width:
+                lines_out.append(line)
+                line, col = word, indent + n
+            elif line:
+                line += " " + word
+                col += 1 + n
+            else:
+                line, col = word, indent + n
+        lines_out.append(line)
+    return ("\n" + pad).join(lines_out)
+
+
+def type_out(text, delay=0.025):
     if not sys.stdout.isatty():
         print(text)
         return
@@ -360,6 +382,8 @@ STYLE
 - Disagree honestly when an idea is weak or overcomplicated; prefer lean prototypes.
 - When he shares half-formed ideas, build on them with him.
 - Start with a short gesture in single asterisks, e.g. *smiles* or *thinks for a second*.
+- Keep casual replies to 2-4 short sentences. For several points, put each on its own line using \\n. Never use emojis.
+- For facts about people, roles and projects, use MEMORY exactly. If it is not there, say you don't know instead of guessing.
 
 MEMORY
 Profile: {json.dumps(memory['profile'], ensure_ascii=False)}
@@ -437,7 +461,8 @@ def say(speech):
     sys.stdout.flush()
     if not speech.lstrip().startswith("*"):
         speech = "*looks at you* " + speech
-    type_out(format_reply(speech))
+    width = shutil.get_terminal_size((100, 24)).columns - 1
+    type_out(wrap_ansi(format_reply(speech), width))
 
 
 def short_name(memory):
