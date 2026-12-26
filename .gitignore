@@ -1,3 +1,6 @@
+# Memory backups contain private chats
+hermione_memory.corrupt*.json
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
