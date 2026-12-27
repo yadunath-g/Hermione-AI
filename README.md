@@ -25,6 +25,9 @@ Switching from a Linux terminal workflow to a browser tab just to run a quick qu
 - **LLM API:** Groq Cloud API (`openai/gpt-oss-120b`)
 - **Storage:** Local JSON (`hermione_memory.json`)
 
+## Context limits
+Each request to the model is capped at 20,000 **characters** (set `HERMIONE_CONTEXT_CHARS`, minimum 10,000). This is not a token count: English averages about 4 characters per token, while code and non-Latin scripts use more tokens, so lower the value if you hit rate limits. One tool result is capped at 6,000 characters; omitted text is marked `[[OMITTED ...]]`.
+
 ## Quick Start
 
 1. **Clone the repository:**
