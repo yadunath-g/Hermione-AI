@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hermione-ai"
+dynamic = ["version"]
+description = "An intelligent terminal co-pilot powered by the Groq API"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+dependencies = [
+    "groq>=1.0.0,<2",
+    "psutil>=5.9",
+]
+
+[project.scripts]
+hermione = "hermione.cli:run"
+
+[tool.setuptools]
+packages = ["hermione"]
+
+[tool.setuptools.dynamic]
+version = { attr = "hermione.__version__" }
