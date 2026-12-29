@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tests.helpers import FakeClient, HermioneTest, action, main, reply
+from tests.helpers import needs_safe_writes, FakeClient, HermioneTest, action, main, reply
 
 
 class ChatCase(HermioneTest):
@@ -119,6 +119,7 @@ class UntrustedFileTest(ChatCase):
         self.assertNotIn("run terminal", second[0]["content"])
         self.assertIn("untrusted data", second[-1]["content"])
 
+    @needs_safe_writes
     def test_approval_still_applies_in_the_same_reply(self):
         (self.workspace / "f").write_text("x")
         client, _ = self.chat(reply([action("READ_FILE", "f"), action("WRITE_FILE", "o", "y")]), reply())
@@ -147,6 +148,7 @@ class PartialViewTest(ChatCase):
         with mock.patch.object(main, "client", FakeClient(*replies)):
             main.run_agent("fix the typo", main.default_memory(), [])
 
+    @needs_safe_writes
     def test_overwrite_after_partial_read_warns(self):
         for size in (10_000, 50_000):
             with self.subTest(size=size):
@@ -157,11 +159,13 @@ class PartialViewTest(ChatCase):
                            reply([action("WRITE_FILE", "f", "short")]), reply(done=True))
                 self.assertIn(self.WARNING, self.shown())
 
+    @needs_safe_writes
     def test_overwrite_without_reading_warns(self):
         (self.workspace / "f").write_text("abc")
         self.chat(reply([action("WRITE_FILE", "f", "new")]))
         self.assertIn(self.WARNING, self.shown())
 
+    @needs_safe_writes
     def test_overwrite_after_full_read_has_no_extra_warning(self):
         (self.workspace / "f").write_text("small file")
         self.agent(reply([action("READ_FILE", "f")]),

@@ -1,7 +1,7 @@
 import unittest
 from unittest import mock
 
-from tests.helpers import HermioneTest, action, main, reply
+from tests.helpers import needs_safe_writes, HermioneTest, action, main, reply
 
 
 class AgentCompletionTest(HermioneTest):
@@ -21,6 +21,7 @@ class AgentCompletionTest(HermioneTest):
                    reply([action("LIST_DIR", ".")], done=True))
         self.assertIn("may not be complete", self.output.getvalue())
 
+    @needs_safe_writes
     def test_retrying_the_same_action_successfully_clears_it(self):
         answers = iter(["n"])
         self.answer = lambda prompt: next(answers, "y")
@@ -69,16 +70,18 @@ class DuplicateActionTest(HermioneTest):
 
     def test_duplicate_within_one_reply(self):
         self.answer = "y"
-        with mock.patch.object(main.shutil, "which", return_value="/usr/bin/firefox"):
+        with mock.patch.object(main.system.shutil, "which", return_value="/usr/bin/firefox"):
             self.agent(reply([action("OPEN_APP", "firefox")] * 2, done=True))
         self.popen.assert_called_once()
         self.assertEqual(len(self.prompts), 1)
 
+    @needs_safe_writes
     def test_same_file_by_another_path_spelling(self):
         self.answer = "y"
         self.agent(reply([action("WRITE_FILE", "a.txt", "1"), action("WRITE_FILE", "./a.txt", "1")], done=True))
         self.assertEqual(len(self.prompts), 1)
 
+    @needs_safe_writes
     def test_rewrite_after_a_different_write_is_allowed(self):
         self.answer = "y"
         self.agent(reply([action("WRITE_FILE", "a", c) for c in ("1", "2", "1")], done=True))
@@ -86,16 +89,17 @@ class DuplicateActionTest(HermioneTest):
 
     def test_app_aliases_are_one_action(self):
         self.answer = "y"
-        with mock.patch.object(main.shutil, "which", return_value="/usr/bin/code"):
+        with mock.patch.object(main.system.shutil, "which", return_value="/usr/bin/code"):
             self.agent(reply([action("OPEN_APP", n) for n in ("vscode", "code", "VS Code")], done=True))
         self.popen.assert_called_once()
 
     def test_chat_can_still_open_two(self):
         self.answer = "y"
-        with mock.patch.object(main.shutil, "which", return_value="/usr/bin/x"):
+        with mock.patch.object(main.system.shutil, "which", return_value="/usr/bin/x"):
             main.execute_actions([action("OPEN_APP", "terminal")] * 2)
         self.assertEqual((self.popen.call_count, len(self.prompts)), (2, 2))
 
+    @needs_safe_writes
     def test_refused_action_is_not_asked_again(self):
         step = reply([action("WRITE_FILE", "a", "1")])
         self.agent(step, step, step)

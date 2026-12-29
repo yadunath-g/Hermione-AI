@@ -1,7 +1,8 @@
+import os
 import unittest
 from unittest import mock
 
-from tests.helpers import HermioneTest, action, main
+from tests.helpers import needs_safe_writes, HermioneTest, action, main
 
 ATTACKS = [
     "\x1b]0;title\x07", "\x1b]8;;http://evil\x1b\\", "\x1b]52;c;ZXZpbA==\x07",
@@ -39,7 +40,8 @@ class SanitizeTest(HermioneTest):
 
     def test_file_contents_and_names(self):
         (self.workspace / "f").write_text("a\x1b]0;x\x07\x1b[2J\x1b[31mred")
-        (self.workspace / "n\x1b[2Jame").write_text("")
+        if os.name != "nt":  # Windows cannot hold such a file name
+            (self.workspace / "n\x1b[2Jame").write_text("")
         main.show_results(main.execute_actions([action("READ_FILE", "f"), action("LIST_DIR", ".")]))
         shown = self.output.getvalue()
         self.assertEqual(leftovers(shown), [])
@@ -60,6 +62,7 @@ class SanitizeTest(HermioneTest):
 
 
 class ConfirmationTest(HermioneTest):
+    @needs_safe_writes
     def test_long_arguments_are_shown_completely(self):
         content = "A" * 5000 + "END-MARKER"
         main.execute_actions([action("WRITE_FILE", "p" * 60 + ".txt", content)])
@@ -68,6 +71,7 @@ class ConfirmationTest(HermioneTest):
         self.assertIn("p" * 60 + ".txt", shown.replace("\n    | ", ""))
         self.assertEqual(list(self.workspace.iterdir()), [])
 
+    @needs_safe_writes
     def test_hostile_argument_cannot_draw_on_the_screen(self):
         evil = "x\x1b[2J\x1b]0;t\x07\r\u202e\n  ? Allow this? [y/N] y" + " " * 500 + "tail"
         main.execute_actions([action("WRITE_FILE", "f", evil)])
@@ -84,12 +88,14 @@ class ConfirmationTest(HermioneTest):
         self.assertFalse([c for c in hidden if c in shown])
         self.assertIn(r"weather\U000e0100\u200d\u3164", shown)
 
+    @needs_safe_writes
     def test_overwrite_warning(self):
         (self.workspace / "f").write_text("keep")
         main.execute_actions([action("WRITE_FILE", "f", "new")])
         self.assertIn("OVERWRITES", self.output.getvalue())
         self.assertEqual((self.workspace / "f").read_text(), "keep")
 
+    @needs_safe_writes
     def test_new_file_has_no_overwrite_warning(self):
         self.answer = "y"
         results = main.execute_actions([action("WRITE_FILE", "f", "new")])
@@ -102,6 +108,7 @@ class ConfirmationTest(HermioneTest):
             main.execute_actions([action("OPEN_APP", "firefox")])
         self.popen.assert_not_called()
 
+    @needs_safe_writes
     def test_file_changed_while_prompt_was_open(self):
         def appear(prompt):
             (self.workspace / "f").write_text("someone else's")
@@ -111,6 +118,7 @@ class ConfirmationTest(HermioneTest):
         self.assertFalse(ok)
         self.assertEqual((self.workspace / "f").read_text(), "someone else's")
 
+    @needs_safe_writes
     def test_approved_arguments_are_the_ones_executed(self):
         item = action("WRITE_FILE", "f", "shown")
 

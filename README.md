@@ -1,47 +1,102 @@
-# Hermione — AI-Powered Linux Terminal Assistant
+# Hermione AI — An Intelligent Terminal Co-Pilot
 
-A lightweight command-line AI assistant built in Python, powered by `openai/gpt-oss-120b` via the Groq API, featuring local JSON context persistence, autonomous workspace actions, and sentiment-mapped 24-bit ANSI terminal formatting.
+Hermione is a command-line AI assistant written in Python. It chats with you, remembers notes between sessions, and carries out small tasks in a sandboxed folder, asking before it writes a file or opens anything. It uses `openai/gpt-oss-120b` through the [Groq API](https://console.groq.com/).
+
+**Version 0.1.0rc1** (release candidate, not yet published to PyPI). Linux is the primary platform; Windows and macOS are experimental.
 
 ## Demo
 
-
-
 https://github.com/user-attachments/assets/35b4ad4a-09a4-493e-b571-a4f40d7729cf
 
+## Why
 
+Switching from a terminal to a browser tab for a quick question breaks focus. Hermione explores how fast and expressive a terminal-native assistant can feel, without a heavy frontend.
 
-## Motivation
+## Features
 
-Switching from a Linux terminal workflow to a browser tab just to run a quick query breaks focus. I built **Hermione** to explore how fast and expressive a pure terminal-native assistant could feel—combining low-latency LLM inference via Groq, transparent local JSON memory, autonomous workspace actions, and sentiment-mapped 24-bit ANSI colors without heavy frontend overhead.
+- **Chat** with coloured, time-aware replies.
+- **`/agent` mode:** works on a task step by step, sees the result of each action and continues (up to 6 steps).
+- **Actions:** create folders; read, list and write files inside its workspace; show CPU, memory and disk use; open a web search, YouTube search or an app from a fixed list.
+- **Confirmation:** file writes, app launches and browser searches ask `[y/N]` first and show exactly what will happen.
+- **Memory:** history and `/remember` notes are kept in a local JSON file.
 
-## Current Features
-- **LLM Inference:** Fast conversational responses using `openai/gpt-oss-120b` (configurable via `HERMIONE_MODEL`) through the Groq Cloud API.
-- **Autonomous `/agent` Mode:** Multi-step task execution inside a sandboxed workspace (a per-user folder) with `[y/N]` user confirmation prompts for file writes and app launches.
-- **Aura Engine (Terminal UI):** Maps response sentiment to 24-bit TrueColor ANSI terminal styling with time-aware session greetings.
-- **Persistent Context:** Stores conversation history, preferences, and `/remember` notes locally in a structured JSON file (`hermione_memory.json`).
+## Requirements
 
-## Tech Stack
-- **Language:** Python 3
-- **LLM API:** Groq Cloud API (`openai/gpt-oss-120b`)
-- **Storage:** Local JSON (`hermione_memory.json`)
+- Python 3.9 or newer
+- A [Groq API key](https://console.groq.com/keys)
+- Git, and an internet connection
 
-## Context limits
-Each request to the model is capped at 20,000 **characters** (set `HERMIONE_CONTEXT_CHARS`, minimum 10,000). This is not a token count: English averages about 4 characters per token, while code and non-Latin scripts use more tokens, so lower the value if you hit rate limits. One tool result is capped at 6,000 characters; omitted text is marked `[[OMITTED ...]]`.
+Dependencies (`groq`, `psutil`) are installed automatically.
 
-## Quick Start
-
-Needs Python 3.9 or newer and a [Groq API key](https://console.groq.com/keys). Linux is the supported platform.
+## Install on Linux
 
 ```bash
 git clone https://github.com/yadunath-g/Hermione-AI.git
 cd Hermione-AI
 python3 -m venv .venv
 source .venv/bin/activate
+python -m pip install --upgrade pip
 pip install .
 hermione
 ```
 
-The first run asks for your API key. To run `hermione` without activating the environment, install it with [pipx](https://pipx.pypa.io/) instead: `pipx install .`
+On Debian or Ubuntu, if creating the environment fails, run `sudo apt install python3-venv` first.
+
+## Install on Windows (experimental)
+
+In PowerShell:
+
+```powershell
+git clone https://github.com/yadunath-g/Hermione-AI.git
+cd Hermione-AI
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install .
+hermione
+```
+
+If PowerShell refuses to run the activation script, use Command Prompt and run `.venv\Scripts\activate.bat` instead. **Writing files is disabled on Windows**; see [Known limitations](#known-limitations).
+
+## Install on macOS (experimental)
+
+```bash
+git clone https://github.com/yadunath-g/Hermione-AI.git
+cd Hermione-AI
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install .
+hermione
+```
+
+### Without activating an environment
+
+With [pipx](https://pipx.pypa.io/) installed, run `pipx install .` in the project folder, then `hermione` works from anywhere.
+
+## API configuration
+
+The first run asks for your key (typing is hidden), checks it and saves it. To change it later, run `hermione --configure`.
+
+Hermione looks for a key in this order:
+
+1. The `GROQ_API_KEY` environment variable
+2. The saved configuration file
+3. A `.env` file in the current folder (it asks before using it, then saves the key)
+
+Set `HERMIONE_MODEL` to use a different Groq model.
+
+### Where your files are
+
+| System | API key (`config.json`) | Memory and workspace |
+|---|---|---|
+| Linux | `~/.config/hermione/` | `~/.local/share/hermione/` |
+| Windows | `%APPDATA%\Hermione\` | `%LOCALAPPDATA%\Hermione\` |
+| macOS | `~/Library/Application Support/Hermione/` | same folder |
+
+`hermione --doctor` prints the exact paths.
+
+## Usage
 
 | Command | Does |
 |---|---|
@@ -51,23 +106,81 @@ The first run asks for your API key. To run `hermione` without activating the en
 | `hermione --migrate-from FOLDER` | Copy data from an older checkout |
 | `hermione --version` | Show the version |
 
+Inside a session:
+
+| Command | Does |
+|---|---|
+| `/remember <text>` | Save a note (the latest 20 are sent with each request) |
+| `/notes` | List saved notes |
+| `/agent <task>` | Work step by step on a task |
+| `/clear` | Clear conversation history |
+| `/help` | List commands |
+| `exit` | Save and leave |
+
+Ctrl+C cancels the current reply.
+
+### Example: approving a file write
+
+```text
+  WRITE_FILE - WRITES a file on your computer
+  Target:
+    | /home/you/.local/share/hermione/hermione_workspace/todo.txt
+  path (8 chars):
+    | todo.txt
+  content (34 chars):
+    | 1. Finish report
+    | 2. Push to GitHub
+  ? Allow this WRITE_FILE? [y/N]
+```
+
+Anything other than `y` or `yes` refuses.
+
+### Upgrading from a checkout-based version
+
+Older versions kept memory and the workspace in the folder you ran them from. Start `hermione` in that folder and it offers to copy them. If you already have newer data, run `hermione --migrate-from FOLDER`: the current memory is backed up first, and old workspace files go into an `imported` subfolder. Originals are never moved.
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| `hermione` is not found | Activate the environment again, or use `python -m hermione` |
+| `pip install .` finds no `pyproject.toml` | You are not in the project folder, or your branch is older than 0.1.0 |
+| Groq rejected the API key | Run `hermione --configure`; check `GROQ_API_KEY` is not overriding the saved key |
+| Rate limit messages | Wait, or set `HERMIONE_CONTEXT_CHARS` to a lower value (minimum 10000) |
+| An app "was not found" | It must be installed in a usual location (on Linux, on your `PATH`) |
+| Anything else | Run `hermione --doctor` |
+
+On Linux, `/agent` can open these only if the command exists: `code`, `subl`, `google-chrome`, `firefox`, `spotify`, `gnome-terminal`, `nautilus`.
+
+## Known limitations
+
+- **Windows:** Hermione cannot yet write files there, because it has no safe way to stop a link from redirecting the write. Creating folders, reading and listing still work. Ctrl+Z then Enter ends input (not Ctrl+D).
+- **Windows and macOS** have had little testing, and none of app launching on real machines.
+- **Context size:** each request is capped at 20,000 characters (not tokens). Groq's free tier limits may still be hit. One file or listing result is capped at 6,000 characters.
+- A new installation calls you "Yadu". To change it, edit `profile.name` in `hermione_memory.json` while Hermione is closed.
+- Only Groq is supported.
+
+## Security notes
+
+- Messages, saved notes, history, and any file or folder listing Hermione reads are **sent to Groq**.
+- File contents can contain instructions aimed at the model. Actions that write or open things need your approval, but read the confirmation before answering `y`.
+- The API key is stored as plain text. On Linux and macOS only your user can read it; on Windows it relies on your user profile's permissions.
+- Apps that Hermione opens inherit your environment, including `GROQ_API_KEY` if you set it there.
+- Reading, listing and folder creation check that a path is inside the workspace, but another program that swaps in a link at the same moment could defeat that check.
+
+## Development and testing
+
+```bash
+pip install "setuptools>=77" wheel
+pip install .
+python -m unittest                # unit tests, no key or network needed
+python tests/smoke_install.py     # runs the installed command against a fake server
+```
+
+Reinstall with `pip install .` after changing code, so the second command tests your changes. Some tests are skipped on systems where they do not apply. GitHub Actions runs both on Ubuntu, Windows and macOS with Python 3.9 to 3.14.
+
 `python3 main.py` still works from a checkout with the requirements installed.
 
-## Where your files are (Linux)
-| What | Location |
-|---|---|
-| API key | `~/.config/hermione/config.json` (readable only by you) |
-| Memory | `~/.local/share/hermione/hermione_memory.json` |
-| Workspace | `~/.local/share/hermione/hermione_workspace/` |
+## License
 
-`GROQ_API_KEY` in the environment overrides the saved key. If neither exists, Hermione asks before using a `.env` file in the current folder, then saves that key.
-
-Older versions kept memory and the workspace in the folder you ran them from. Start `hermione` in that folder first and it offers to copy them. If you already have newer data, run `hermione --migrate-from FOLDER`: your current memory is backed up before it is replaced, and old workspace files go into an `imported` subfolder.
-
-## Other platforms
-Windows and macOS are **not tested**. File writing is disabled where the system lacks the calls needed to do it safely (including Windows), and `OPEN_APP` knows Linux command names only.
-
-## Running the tests
-```bash
-python3 -m unittest
-```
+[MIT](LICENSE)

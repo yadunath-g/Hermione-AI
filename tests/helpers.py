@@ -3,12 +3,26 @@ import contextlib
 import io
 import json
 import os
+import platform
 import sys
 import tempfile
 import types
 import unittest
 from pathlib import Path
 from unittest import mock
+
+
+
+def home_env(root):
+    """Point every per-user location, on any system, inside root."""
+    return {"HOME": str(root), "USERPROFILE": str(root),
+            "APPDATA": str(root / "appdata"), "LOCALAPPDATA": str(root / "localappdata"),
+            "XDG_CONFIG_HOME": str(root / "cfg"), "XDG_DATA_HOME": str(root / "data")}
+
+
+# Older Pythons on Windows start a process the first time this is asked. Ask now,
+# so the answer is cached before tests replace subprocess.Popen.
+platform.uname()
 
 fake_groq = types.ModuleType("groq")
 fake_groq.Groq = lambda **kwargs: None
@@ -38,6 +52,11 @@ class FakeClient:
         return types.SimpleNamespace(choices=[types.SimpleNamespace(message=message)])
 
 
+# Hermione refuses to write files where it cannot do so safely (Windows), so
+# tests of what a successful write does cannot run there.
+needs_safe_writes = unittest.skipUnless(main.SAFE_WRITES, "file writes are disabled on this system")
+
+
 class HermioneTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -52,6 +71,9 @@ class HermioneTest(unittest.TestCase):
         self.output = io.StringIO()
         for patcher in (
             mock.patch.object(main, "WORKSPACE", self.workspace),
+            # App launching is the same on every test machine unless a test
+            # chooses another system.
+            mock.patch.object(main.system, "PLATFORM", "linux"),
             mock.patch.object(main, "MEMORY_FILE", self.root / "hermione_memory.json"),
             mock.patch.object(main.webbrowser, "open", self.browser),
             mock.patch.object(main.subprocess, "Popen", self.popen),

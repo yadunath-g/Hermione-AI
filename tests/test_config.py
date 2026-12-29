@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tests.helpers import main  # noqa: F401  (imports the app with no key or network)
+from tests.helpers import home_env, main  # (also imports the app with no key or network)
 from hermione import config
 
 KEY = "gsk_" + "a" * 40
@@ -17,8 +17,7 @@ class ConfigTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
-        env = {"HOME": str(self.root), "XDG_CONFIG_HOME": str(self.root / "cfg"),
-               "XDG_DATA_HOME": str(self.root / "data")}
+        env = home_env(self.root)
         patcher = mock.patch.dict(os.environ, env)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -37,7 +36,8 @@ class ConfigTest(unittest.TestCase):
     def test_key_persists_privately(self):
         path = config.save_api_key(KEY)
         self.assertEqual(config.find_api_key(), (KEY, str(path)))
-        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        if os.name == "posix":  # Windows has no such mode bits
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         self.assertEqual(list(path.parent.glob("*.tmp")), [])
 
     def test_saving_keeps_other_settings(self):

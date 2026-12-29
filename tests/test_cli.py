@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tests.helpers import HermioneTest, action, main, reply
+from tests.helpers import HermioneTest, action, home_env, main, reply
 from hermione import __version__, cli, config
 
 KEY = "gsk_" + "k" * 40
@@ -19,8 +19,7 @@ class StatusError(Exception):
 class CliTest(HermioneTest):
     def setUp(self):
         super().setUp()
-        env = {"HOME": str(self.root), "XDG_CONFIG_HOME": str(self.root / "cfg"),
-               "XDG_DATA_HOME": str(self.root / "data")}
+        env = home_env(self.root)
         for patcher in (mock.patch.dict(os.environ, env),
                         mock.patch.object(cli, "interactive", lambda: True),
                         mock.patch.object(cli, "installed_version", lambda name: "1.0"),
@@ -189,6 +188,7 @@ class MigrationTest(HermioneTest):
         cli.migrate(self.old)
         self.assertIn("keep me", self.new_memory.read_text())
 
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "this system has no named pipes")
     def test_pipes_are_skipped(self):
         os.mkfifo(self.old / "hermione_workspace/pipe")
         self.answer = "y"

@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest import mock
 
-from tests.helpers import FakeClient, HermioneTest, action, main, reply
+from tests.helpers import needs_safe_writes, FakeClient, HermioneTest, action, main, reply
 
 
 def size(request):
@@ -39,6 +39,7 @@ class ContextTest(HermioneTest):
         self.assertIn("earlier step(s)", text)
         self.assertIn("READ_FILE f0 (ok)", text)
 
+    @needs_safe_writes
     def test_large_writes_are_not_resent(self):
         self.answer = "y"
         steps = [reply([action("WRITE_FILE", f"w{s}{i}", "Z" * 99_000) for i in range(5)])

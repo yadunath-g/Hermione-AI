@@ -14,10 +14,10 @@ import threading
 import time
 import unicodedata
 import webbrowser
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from urllib.parse import quote_plus
 
-from hermione import __version__, config
+from hermione import __version__, config, system
 
 try:
     import termios
@@ -207,7 +207,7 @@ def flush_input():
 
 
 class Spinner:
-    FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+    FRAMES = "|/-\\" if system.PLATFORM == "windows" else "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
     def __enter__(self):
         self._stop = threading.Event()
@@ -218,7 +218,7 @@ class Spinner:
     def _run(self):
         i = 0
         while not self._stop.is_set():
-            sys.stdout.write(f"\r\033[2K  {DIM}{self.FRAMES[i % 10]} Hermione is thinking...{RESET}")
+            sys.stdout.write(f"\r\033[2K  {DIM}{self.FRAMES[i % len(self.FRAMES)]} Hermione is thinking...{RESET}")
             sys.stdout.flush()
             i += 1
             time.sleep(0.08)
@@ -232,6 +232,10 @@ class Spinner:
 
 
 def safe_path(relative):
+    # Refuse \\\\server\\share and drive paths before resolving: on Windows,
+    # resolve() alone contacts the server, which can reveal login credentials.
+    if system.PLATFORM == "windows" and PureWindowsPath(str(relative)).anchor:
+        raise ValueError(f"path escapes workspace: {relative}")
     WORKSPACE.mkdir(parents=True, exist_ok=True)
     path = (WORKSPACE / str(relative)).resolve()
     if path != WORKSPACE and WORKSPACE not in path.parents:
@@ -239,15 +243,7 @@ def safe_path(relative):
     return path
 
 
-APPS = {
-    "vscode": ["code"],
-    "sublime": ["subl"],
-    "chrome": ["google-chrome"],
-    "firefox": ["firefox"],
-    "spotify": ["spotify"],
-    "terminal": ["gnome-terminal"],
-    "files": ["nautilus"],
-}
+APPS = tuple(system.LINUX_APPS)  # the same names on every system
 APP_ALIASES = {"code": "vscode", "subl": "sublime", "sublimetext": "sublime", "sublime_text": "sublime"}
 
 
@@ -400,11 +396,7 @@ def act_open_app(name):
     key = app_key(name)
     if key not in APPS:
         raise ValueError(f"'{name}' is not allowed. Options: {', '.join(APPS)}")
-    cmd = list(APPS[key])
-    exe = shutil.which(cmd[0])
-    if not exe:
-        raise FileNotFoundError(f"{cmd[0]} not found on this system")
-    subprocess.Popen([exe, *cmd[1:]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    system.launch_app(key)
     return f"Opened {key}"
 
 
@@ -412,7 +404,9 @@ def act_sys_diagnostics():
     if not psutil:
         raise RuntimeError("psutil not installed (pip install psutil)")
     mem = psutil.virtual_memory()
-    disk = psutil.disk_usage(os.path.abspath(os.sep))
+    # macOS keeps user files on a different volume from "/", and Windows may
+    # use several drives: report the one holding the home folder.
+    disk = psutil.disk_usage("/" if system.PLATFORM == "linux" else str(Path.home()))
 
     def bar(pct, n=20):
         filled = round(pct / 100 * n)
@@ -469,6 +463,14 @@ def visible(char):
     if (UNSAFE_CHAR_RE.match(char) or INVISIBLE_RE.match(char)
             or category in ("Cf", "Co", "Cn") or (category == "Zs" and char != " ")):
         return char.encode("unicode_escape").decode("ascii")
+    # A character the terminal cannot print is shown as \uXXXX, so escape it
+    # here, where boxed() can count its real width.
+    encoding = getattr(sys.stdout, "encoding", None)
+    if encoding:
+        try:
+            char.encode(encoding)
+        except (UnicodeEncodeError, LookupError):
+            return char.encode("unicode_escape").decode("ascii")
     return "    " if char == "\t" else char
 
 
@@ -1006,12 +1008,12 @@ def ask_model(system_prompt, messages):
 
 
 HELP = """Commands:
-  /remember <text>   save a note Hermione will always see
+  /remember <text>   save a note (the latest 20 are sent)
   /notes             list saved notes
   /agent <task>      work step by step on a task (sees results, up to 6 steps)
   /clear             clear conversation history
   /help              this message
-  exit | quit        save and leave (also Ctrl+D)
+  exit | quit        save and leave (also Ctrl+D; Ctrl+Z, Enter on Windows)
   Ctrl+C             cancel the current reply"""
 
 

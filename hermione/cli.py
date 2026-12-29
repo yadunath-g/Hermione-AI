@@ -5,11 +5,13 @@ import os
 import platform
 import shlex
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 from hermione import __version__, app, config
+from hermione.system import setup_console
 
 KEY_PAGE = "https://console.groq.com/keys"
 
@@ -138,7 +140,10 @@ def migrate(source, explicit=False):
     if not explicit and str(source) in handled_folders():
         return True
 
-    later = f"hermione --migrate-from {shlex.quote(str(source))}"
+    # cmd.exe does not understand the single quotes a Unix shell expects.
+    quoted = (subprocess.list2cmdline([str(source)]) if os.name == "nt"
+              else shlex.quote(str(source)))
+    later = f"hermione --migrate-from {quoted}"
     plan = []  # (old, destination, where the current file is backed up)
     for old, new in found:
         if not has_content(new):
@@ -211,7 +216,7 @@ def installed_version(package):
 def doctor():
     """Print what Hermione found. Never prints the key."""
     system = platform.system()
-    support = "primary platform" if system == "Linux" else "NOT TESTED on this platform"
+    support = "primary platform" if system == "Linux" else "experimental on this platform"
     healthy = sys.version_info >= (3, 9)
     print(f"Hermione {__version__}")
     print(f"Python      {platform.python_version()}")
@@ -237,7 +242,7 @@ def doctor():
 def parse(argv):
     parser = argparse.ArgumentParser(
         prog="hermione", description="Hermione AI, an intelligent terminal co-pilot.",
-        epilog="Inside Hermione: /help lists commands, Ctrl+C cancels a reply, 'exit' or Ctrl+D quits.")
+        epilog="Inside Hermione: /help lists commands, Ctrl+C cancels a reply, 'exit', Ctrl+D (Ctrl+Z then Enter on Windows) quits.")
     parser.add_argument("--version", action="version", version=f"Hermione {__version__}")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--configure", action="store_true", help="set or replace the Groq API key")
@@ -298,6 +303,7 @@ def start(options):
 
 
 def run(argv=None):
+    setup_console()
     options = parse(argv)
     try:
         return start(options)

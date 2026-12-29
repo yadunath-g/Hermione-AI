@@ -51,7 +51,7 @@ class PackagingTest(unittest.TestCase):
             env = {"PATH": os.environ.get("PATH", ""), "HOME": str(tmp)}
             command = str(tmp / "env/bin/hermione")
             version = run(command, "--version", env=env, cwd=tmp)
-            self.assertIn("Hermione 0.3.0", version.stdout, version.stderr)
+            self.assertIn("Hermione 0.1.0rc1", version.stdout, version.stderr)
             self.assertIn("--configure", run(command, "--help", env=env, cwd=tmp).stdout)
             # Without dependencies it must explain itself, not crash.
             bare = run(command, env=env, cwd=tmp)

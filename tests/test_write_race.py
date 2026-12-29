@@ -4,9 +4,10 @@ import stat
 import unittest
 from unittest import mock
 
-from tests.helpers import HermioneTest, action, main
+from tests.helpers import HermioneTest, action, main, needs_safe_writes
 
 
+@needs_safe_writes
 class WriteRaceTest(HermioneTest):
     """Each test changes the filesystem in the gap between a check and the write."""
 
