@@ -39,3 +39,23 @@ jobs:
         run: python -m unittest -v
       - name: Installed command, end to end
         run: python tests/smoke_install.py
+
+  engine:
+    name: ${{ matrix.os }} / Rust engine
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        working-directory: rust/hermione-engine
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component clippy
+      - run: rustup default stable
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
