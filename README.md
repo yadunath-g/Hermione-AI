@@ -1,6 +1,6 @@
 # Hermione AI — An Intelligent Terminal Co-Pilot
 
-Hermione is a command-line AI assistant written in Python. It chats with you, remembers notes between sessions, and carries out small tasks in a sandboxed folder, asking before it writes a file or opens anything. It uses `openai/gpt-oss-120b` through the [Groq API](https://console.groq.com/).
+Hermione is a command-line AI assistant written in Python, with an optional Rust engine for process listing and allowlisted commands. It chats with you, remembers notes between sessions, and carries out small tasks in a sandboxed folder, asking before it writes a file or opens anything. It uses `openai/gpt-oss-120b` through the [Groq API](https://console.groq.com/).
 
 **Version 0.1.0rc1** (release candidate, not yet published to PyPI). Linux is the primary platform; Windows and macOS are experimental.
 
@@ -19,10 +19,44 @@ Switching from a terminal to a browser tab for a quick question breaks focus. He
 - **Actions:** create folders; read, list and write files inside its workspace; show CPU, memory and disk use; open a web search, YouTube search or an app from a fixed list.
 - **Confirmation:** file writes, app launches and browser searches ask `[y/N]` first and show exactly what will happen.
 - **Memory:** history and `/remember` notes are kept in a local JSON file.
+- **Engine actions (optional):** list processes, and run a few fixed commands after you approve each one.
+
+## Architecture
+
+```text
+you <-> Hermione (Python) <-> Groq API
+             |  chat, memory, file actions, every approval
+             |  one JSON line on stdin, one on stdout
+             v
+        hermione-engine (Rust)
+             validates the request, enforces the allowlist and limits
+```
+
+| Part | Where | Responsible for |
+|---|---|---|
+| Assistant | `hermione/` | Chat, `/agent`, memory, workspace files, approvals, taint tracking |
+| Engine client | `hermione/engine.py` | One engine process per call, killed after 20 seconds |
+| Engine | `rust/hermione-engine/` | `ping`, `system_info`, `list_processes`, `run_command` |
+
+The contract is [docs/PROTOCOL.md](docs/PROTOCOL.md). A walkthrough is in [docs/DEMO.md](docs/DEMO.md).
+
+Python asks you, and the engine checks again. The engine cannot prompt anyone, and no field in a request can mark it as approved. Process names and command output are treated as untrusted, like file contents: after reading them, actions that change the workspace ask too.
+
+### Allowed commands
+
+`RUN_COMMAND` accepts only these, matched argument for argument:
+
+| System | Command |
+|---|---|
+| Linux, macOS | `uname -a`, `whoami`, `uptime`, `df -h`, `hostname` |
+| Windows | `whoami`, `hostname` |
+
+No shell is used, extra or reordered arguments are refused, and programs run from fixed system folders, not your `PATH`. The list is compiled into the engine.
 
 ## Requirements
 
-- Python 3.9 or newer
+- Python 3.10 or newer (3.10 to 3.14 are tested on Linux and Windows, 3.12 on macOS)
+- For the engine only: Rust 1.95 or newer, installed with [rustup](https://rustup.rs/)
 - A [Groq API key](https://console.groq.com/keys)
 - Git, and an internet connection
 
@@ -73,6 +107,32 @@ hermione
 ### Without activating an environment
 
 With [pipx](https://pipx.pypa.io/) installed, run `pipx install .` in the project folder, then `hermione` works from anywhere.
+
+## Build the engine (optional)
+
+Everything except `LIST_PROCESSES` and `RUN_COMMAND` works without it. From the project folder:
+
+```bash
+cd rust/hermione-engine
+cargo build --release --locked
+cd ../..
+```
+
+`pip install .` does **not** include the binary. An installed `hermione` needs `HERMIONE_ENGINE` set to its full path:
+
+```bash
+# Linux and macOS
+export HERMIONE_ENGINE="$PWD/rust/hermione-engine/target/release/hermione-engine"
+```
+
+```powershell
+# Windows PowerShell
+$env:HERMIONE_ENGINE = "$PWD\rust\hermione-engine\target\release\hermione-engine.exe"
+```
+
+Then check with `hermione --doctor`; the `Engine` line shows what was found.
+
+Hermione looks for the engine in `HERMIONE_ENGINE`, then in `bin/` inside its data folder (see [Where your files are](#where-your-files-are)), then in the source checkout's build folder when run from the checkout. It never searches `PATH`. If `HERMIONE_ENGINE` is set but is not the full path of a file, no other place is tried.
 
 ## API configuration
 
@@ -152,15 +212,11 @@ Older versions kept memory and the workspace in the folder you ran them from. St
 
 On Linux, `/agent` can open these only if the command exists: `code`, `subl`, `google-chrome`, `firefox`, `spotify`, `gnome-terminal`, `nautilus`.
 
-## Engine (optional)
-
-`hermione-engine` adds two actions: listing processes and running a few fixed, read-only
-commands (each one asks first). Build it with `cargo build --release --locked` in
-`rust/hermione-engine`. A source checkout finds it there. For an installed copy, set
-`HERMIONE_ENGINE` to the binary's full path. `hermione --doctor` shows what was found.
-Without it, everything else works as before.
-
 ## Known limitations
+
+- **`SYS_DIAGNOSTICS` still uses `psutil`**, not the engine. The engine's `system_info` is not used by the assistant yet.
+- **The engine is not bundled:** `pip install .` installs Python code only.
+- **Emotion colouring is keyword matching.** Understanding the context of a reply is deferred.
 
 - **Windows:** Hermione cannot yet write files there, because it has no safe way to stop a link from redirecting the write. Creating folders, reading and listing still work. Ctrl+Z then Enter ends input (not Ctrl+D).
 - **Windows and macOS** have had little testing, and none of app launching on real machines.
@@ -170,7 +226,7 @@ Without it, everything else works as before.
 
 ## Security notes
 
-- Messages, saved notes, history, and any file or folder listing Hermione reads are **sent to Groq**.
+- Messages, saved notes, history, any file or folder listing Hermione reads, process lists and command output are **sent to Groq**. Listing processes does not ask first.
 - File contents can contain instructions aimed at the model. Actions that write or open things need your approval, but read the confirmation before answering `y`.
 - The API key is stored as plain text. On Linux and macOS only your user can read it; on Windows it relies on your user profile's permissions.
 - Apps that Hermione opens inherit your environment, including `GROQ_API_KEY` if you set it there.
@@ -181,11 +237,20 @@ Without it, everything else works as before.
 ```bash
 pip install "setuptools>=77" wheel
 pip install .
-python -m unittest                # unit tests, no key or network needed
-python tests/smoke_install.py     # runs the installed command against a fake server
+python3 -m unittest               # no key or network needed
+python3 tests/smoke_install.py    # runs the installed command against a fake server
 ```
 
-Reinstall with `pip install .` after changing code, so the second command tests your changes. Some tests are skipped on systems where they do not apply. GitHub Actions runs both on Ubuntu, Windows and macOS with Python 3.9 to 3.14.
+To include the engine, build it first, then require it so its tests cannot be skipped:
+
+```bash
+(cd rust/hermione-engine && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked && cargo build --release --locked)
+HERMIONE_REQUIRE_ENGINE=1 python3 -m unittest
+```
+
+This needs the `clippy` component (`rustup component add clippy`). In PowerShell, set `$env:HERMIONE_REQUIRE_ENGINE = "1"` and then run `python -m unittest`.
+
+Reinstall with `pip install .` after changing code, so the second command tests your changes. Some tests are skipped on systems where they do not apply. GitHub Actions runs the Python tests on Ubuntu and Windows (3.10 to 3.14) and macOS (3.12), and builds and tests the engine on all three.
 
 `python3 main.py` still works from a checkout with the requirements installed.
 
