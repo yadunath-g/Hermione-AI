@@ -10,7 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from hermione import __version__, app, config
+from hermione import __version__, app, config, engine
 from hermione.system import setup_console
 
 KEY_PAGE = "https://console.groq.com/keys"
@@ -235,6 +235,7 @@ def doctor():
     print(f"Config      {config.config_file()}")
     print(f"Memory      {app.MEMORY_FILE}")
     print(f"Workspace   {app.WORKSPACE}")
+    print(f"Engine      {engine.find_engine() or 'not found (process list and commands are off)'}")
     print(f"File writes {'available' if app.SAFE_WRITES else 'DISABLED (no safe method on this system)'}")
     return 0 if healthy else 1
 

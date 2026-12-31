@@ -152,6 +152,14 @@ Older versions kept memory and the workspace in the folder you ran them from. St
 
 On Linux, `/agent` can open these only if the command exists: `code`, `subl`, `google-chrome`, `firefox`, `spotify`, `gnome-terminal`, `nautilus`.
 
+## Engine (optional)
+
+`hermione-engine` adds two actions: listing processes and running a few fixed, read-only
+commands (each one asks first). Build it with `cargo build --release --locked` in
+`rust/hermione-engine`. A source checkout finds it there. For an installed copy, set
+`HERMIONE_ENGINE` to the binary's full path. `hermione --doctor` shows what was found.
+Without it, everything else works as before.
+
 ## Known limitations
 
 - **Windows:** Hermione cannot yet write files there, because it has no safe way to stop a link from redirecting the write. Creating folders, reading and listing still work. Ctrl+Z then Enter ends input (not Ctrl+D).

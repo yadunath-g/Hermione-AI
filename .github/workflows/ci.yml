@@ -59,3 +59,15 @@ jobs:
       - run: rustup default stable
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - run: cargo build --release --locked
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Python client against the built engine
+        working-directory: .
+        shell: bash
+        env:
+          HERMIONE_REQUIRE_ENGINE: "1"
+        run: |
+          python -m pip install .
+          python -m unittest -v tests.test_engine
